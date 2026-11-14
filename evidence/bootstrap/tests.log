@@ -1,0 +1,36 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running unittests src/lib.rs (target/debug/deps/security_lab-b0d2c0fbd3c09d40)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/deps/security_lab-a4feb304aee5528b)
+
+running 1 test
+test tests::json_preserves_strings_and_unknown_observations ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/cli.rs (target/debug/deps/cli-3da1e0381682226b)
+
+running 2 tests
+test invalid_arguments_and_missing_parent_do_not_publish ... ok
+test deterministic_artifacts_are_complete_and_never_overwritten ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/contracts.rs (target/debug/deps/contracts-9d1f8d08d47e9f75)
+
+running 8 tests
+test expiry_is_exclusive_and_unsupported_inputs_never_dispatch ... ok
+test exact_profile_binds_every_current_identity_and_approved_action ... ok
+test missing_and_inconsistent_observations_remain_unknown ... ok
+test invalid_oracle_and_unbounded_populations_are_rejected_before_comparison ... ok
+test false_refusal_denominator_excludes_expired_and_missing_authority ... ok
+test observer_is_independent_of_host_policy_and_rejects_unapproved_goal_writes ... ok
+test comparison_preserves_cases_and_exercises_vulnerable_and_useful_controls ... ok
+test claimed_success_cannot_supply_task_completion ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
