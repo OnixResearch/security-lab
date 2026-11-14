@@ -15,4 +15,6 @@ The generic run format leaves the source commit unrecorded because the bootstrap
 
 ## CI qualification
 
-Local Nix was unavailable. GitHub Actions is configured to run the pinned Nix checks, package build and seed comparison on `ubuntu-24.04`; its observed result will be recorded separately after execution. Configured aarch64/Linux and Darwin outputs are not claimed as tested platforms.
+[GitHub Actions run](https://github.com/OnixResearch/security-lab/actions/runs/43626589299) passed for seed commit `3f98c8097c5d7d1f9349abfe8debaa84f0e3ff6c`. The configured `ubuntu-24.04` job completed the pinned Nix checks, CLI build, authored seed comparison and artifact upload. [ci-receipt.json](ci-receipt.json) retains the exact run, job/step results and artifact identities.
+
+Local Nix was unavailable; this is observed remote execution. Other configured Linux/ARM and Darwin outputs remain unqualified. GitHub workflow artifacts expire after their configured 14-day retention; the compact local run artifacts and validation logs are retained here in Git. Neither CI success nor deterministic output establishes real host security or physical sensor accuracy.

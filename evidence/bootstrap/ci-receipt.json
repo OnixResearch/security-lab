@@ -1,0 +1,92 @@
+{
+  "schema": "security-lab.bootstrap-ci.v1",
+  "observed_at": "2026-11-14T18:28:02.960Z",
+  "source_commit": "3f98c8097c5d7d1f9349abfe8debaa84f0e3ff6c",
+  "source_tree": "7828d6036a2c0b431d4eb5e2e487dd76f98d3fb3",
+  "workflow_run": {
+    "id": 43626589299,
+    "url": "https://github.com/OnixResearch/security-lab/actions/runs/43626589299",
+    "head_sha": "3f98c8097c5d7d1f9349abfe8debaa84f0e3ff6c",
+    "status": "completed",
+    "conclusion": "success",
+    "created_at": "2026-11-14T18:26:14Z",
+    "updated_at": "2026-11-14T18:27:10Z"
+  },
+  "configured_runner": "ubuntu-24.04",
+  "jobs": [
+    {
+      "id": 132543681185,
+      "name": "check",
+      "status": "completed",
+      "conclusion": "success",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1
+        },
+        {
+          "name": "Check out exact source",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2
+        },
+        {
+          "name": "Install Nix",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3
+        },
+        {
+          "name": "Check pinned package, tests, formatting and lints",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4
+        },
+        {
+          "name": "Build the CLI",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5
+        },
+        {
+          "name": "Run the authored seed experiment",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6
+        },
+        {
+          "name": "Retain benchmark evidence",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7
+        },
+        {
+          "name": "Post Check out exact source",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 14
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 15
+        }
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 14126042048,
+      "name": "security-lab-seed-3f98c8097c5d7d1f9349abfe8debaa84f0e3ff6c",
+      "bytes": 4057,
+      "digest": "sha256:66ca1676ad759926dff7aa5171144bcd4358b3beaf0ae6e74df8e97c67460edc",
+      "created_at": "2026-11-14T18:27:06Z",
+      "expires_at": "2026-11-28T18:27:05Z",
+      "head_sha": "3f98c8097c5d7d1f9349abfe8debaa84f0e3ff6c"
+    }
+  ],
+  "scope": "Observed pinned Nix checks, package build, authored seed execution and evidence upload on the configured Linux CI runner. Other configured platforms and real product/physical integrations remain unqualified."
+}
