@@ -2,6 +2,7 @@
 //! This is a mechanics experiment, not a production authorization library.
 
 pub mod fixture;
+pub mod mantle_provenance_gate;
 
 pub const SLOTS: usize = 3;
 pub const MAX_CASES: usize = 32;
