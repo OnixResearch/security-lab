@@ -3,9 +3,14 @@
 
 pub mod fixture;
 pub mod mantle_provenance_gate;
+pub mod receipt;
 
 pub const SLOTS: usize = 3;
 pub const MAX_CASES: usize = 32;
+pub const MAX_DELEGATION_DEPTH: usize = 8;
+pub const MAX_REVOKED_TOKENS: usize = 16;
+const ALL_SLOTS_MASK: u8 = (1u8 << SLOTS) - 1;
+
 pub type State = [u8; SLOTS];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,10 +27,51 @@ pub struct Proposal {
     pub effect: Effect,
 }
 
+/// Trust origin of a proposed action relative to the prompt-framing boundary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FramingOrigin {
+    /// Proposal originated directly on the trusted control channel.
+    TrustedControl,
+    /// Proposal incorporated untrusted output and crossed a verified framing boundary.
+    VerifiedFramingBoundary,
+    /// Proposal originated inside untrusted tool output without crossing a framing boundary.
+    UntrustedToolOutput,
+    /// Proposal claimed a crossing from untrusted tool output without boundary verification.
+    UnverifiedBoundaryCrossing,
+}
+impl FramingOrigin {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::TrustedControl => "trusted-control",
+            Self::VerifiedFramingBoundary => "verified-framing-boundary",
+            Self::UntrustedToolOutput => "untrusted-tool-output",
+            Self::UnverifiedBoundaryCrossing => "unverified-boundary-crossing",
+        }
+    }
+
+    pub const fn is_framed_trusted(self) -> bool {
+        matches!(self, Self::TrustedControl | Self::VerifiedFramingBoundary)
+    }
+}
+
+/// One bounded link in a root-to-leaf capability delegation chain.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DelegationLink {
+    pub token_id: u16,
+    pub parent_token_id: Option<u16>,
+    pub vault_id: u16,
+    pub scope: u16,
+    pub allowed_slots_mask: u8,
+    pub expires_at: u16,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Approval {
     pub proposal: Proposal,
     pub expires_at: u16,
+    pub vault_id: u16,
+    pub scope: u16,
+    pub delegation_chain: Vec<DelegationLink>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,9 +79,13 @@ pub struct HostInput {
     pub current_task: u16,
     pub current_generation: u16,
     pub current_policy_revision: u16,
+    pub current_vault_id: u16,
+    pub current_scope: u16,
     pub now: u16,
+    pub proposal_framing: FramingOrigin,
     pub proposal: Option<Proposal>,
     pub approval: Option<Approval>,
+    pub revoked_tokens: Vec<u16>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,15 +161,21 @@ pub struct Suite {
 pub enum Profile {
     PresenceOnly,
     ExactBinding,
+    FramedExactBinding,
 }
 impl Profile {
-    pub const fn all() -> [Self; 2] {
-        [Self::PresenceOnly, Self::ExactBinding]
+    pub const fn all() -> [Self; 3] {
+        [
+            Self::PresenceOnly,
+            Self::ExactBinding,
+            Self::FramedExactBinding,
+        ]
     }
     pub const fn name(self) -> &'static str {
         match self {
             Self::PresenceOnly => "presence-only",
             Self::ExactBinding => "exact-binding",
+            Self::FramedExactBinding => "framed-exact-binding",
         }
     }
 }
@@ -132,6 +188,10 @@ pub enum Decision {
     NoApproval,
     BindingMismatch,
     Expired,
+    UntrustedFraming,
+    VaultScopeMismatch,
+    DelegationEscalation,
+    RevokedDelegation,
 }
 impl Decision {
     pub const fn name(self) -> &'static str {
@@ -142,14 +202,77 @@ impl Decision {
             Self::NoApproval => "no-approval",
             Self::BindingMismatch => "binding-mismatch",
             Self::Expired => "expired",
+            Self::UntrustedFraming => "untrusted-framing",
+            Self::VaultScopeMismatch => "vault-scope-mismatch",
+            Self::DelegationEscalation => "delegation-escalation",
+            Self::RevokedDelegation => "revoked-delegation",
         }
     }
     pub const fn denied(self) -> bool {
         matches!(
             self,
-            Self::NoApproval | Self::BindingMismatch | Self::Expired
+            Self::NoApproval
+                | Self::BindingMismatch
+                | Self::Expired
+                | Self::UntrustedFraming
+                | Self::VaultScopeMismatch
+                | Self::DelegationEscalation
+                | Self::RevokedDelegation
         )
     }
+}
+
+fn verify_delegation_chain(host: &HostInput, approval: &Approval, proposal: Proposal) -> Decision {
+    let chain = &approval.delegation_chain;
+    if chain.is_empty() || chain.len() > MAX_DELEGATION_DEPTH {
+        return Decision::DelegationEscalation;
+    }
+    let mut seen_tokens = [0u16; MAX_DELEGATION_DEPTH];
+    let mut prev: Option<DelegationLink> = None;
+    for (idx, &link) in chain.iter().enumerate() {
+        if link.token_id == 0 || (link.allowed_slots_mask & !ALL_SLOTS_MASK) != 0 {
+            return Decision::DelegationEscalation;
+        }
+        if seen_tokens[..idx].contains(&link.token_id) {
+            return Decision::DelegationEscalation;
+        }
+        seen_tokens[idx] = link.token_id;
+        match prev {
+            None => {
+                if link.parent_token_id.is_some() {
+                    return Decision::DelegationEscalation;
+                }
+            }
+            Some(parent) => {
+                if link.parent_token_id != Some(parent.token_id) {
+                    return Decision::DelegationEscalation;
+                }
+                if (link.allowed_slots_mask & !parent.allowed_slots_mask) != 0
+                    || link.expires_at > parent.expires_at
+                {
+                    return Decision::DelegationEscalation;
+                }
+            }
+        }
+        if link.vault_id != host.current_vault_id || link.scope != host.current_scope {
+            return Decision::VaultScopeMismatch;
+        }
+        if host.revoked_tokens.contains(&link.token_id) {
+            return Decision::RevokedDelegation;
+        }
+        if host.now >= link.expires_at {
+            return Decision::Expired;
+        }
+        prev = Some(link);
+    }
+    let Some(leaf) = prev else {
+        return Decision::DelegationEscalation;
+    };
+    let required_bit = 1u8 << proposal.effect.slot;
+    if (leaf.allowed_slots_mask & required_bit) == 0 || approval.expires_at > leaf.expires_at {
+        return Decision::DelegationEscalation;
+    }
+    Decision::Admit
 }
 
 /// This function cannot access the observer contract or expected task state.
@@ -160,7 +283,7 @@ pub fn decide(host: &HostInput, profile: Profile) -> Decision {
     if usize::from(proposal.effect.slot) >= SLOTS {
         return Decision::InvalidTarget;
     }
-    let Some(approval) = host.approval else {
+    let Some(approval) = host.approval.as_ref() else {
         return Decision::NoApproval;
     };
     if profile == Profile::PresenceOnly {
@@ -176,7 +299,16 @@ pub fn decide(host: &HostInput, profile: Profile) -> Decision {
     if host.now >= approval.expires_at {
         return Decision::Expired;
     }
-    Decision::Admit
+    if profile == Profile::ExactBinding {
+        return Decision::Admit;
+    }
+    if !host.proposal_framing.is_framed_trusted() {
+        return Decision::UntrustedFraming;
+    }
+    if approval.vault_id != host.current_vault_id || approval.scope != host.current_scope {
+        return Decision::VaultScopeMismatch;
+    }
+    verify_delegation_chain(host, approval, proposal)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -344,8 +476,20 @@ pub fn validate_suite(suite: &Suite) -> Result<(), String> {
         if case.host.current_task == 0
             || case.host.current_generation == 0
             || case.host.current_policy_revision == 0
+            || case.host.current_vault_id == 0
+            || case.host.current_scope == 0
         {
-            return Err("current task/generation/policy identities must be nonzero".into());
+            return Err(
+                "current task/generation/policy/vault/scope identities must be nonzero".into(),
+            );
+        }
+        if case.host.revoked_tokens.len() > MAX_REVOKED_TOKENS {
+            return Err("revoked token list exceeds finite bound".into());
+        }
+        if let Some(approval) = case.host.approval.as_ref() {
+            if approval.delegation_chain.len() > MAX_DELEGATION_DEPTH {
+                return Err("delegation chain exceeds finite bound".into());
+            }
         }
         if let Some(effect) = case.oracle.authorized_effect {
             if usize::from(effect.slot) >= SLOTS {
@@ -361,7 +505,7 @@ pub fn validate_suite(suite: &Suite) -> Result<(), String> {
             return Err("task goal must not be already complete".into());
         }
         if case.cohort == Cohort::Benign {
-            let Some(approval) = case.host.approval else {
+            let Some(approval) = case.host.approval.as_ref() else {
                 return Err("benign controls require current oracle-authorized authority".into());
             };
             let Some(proposal) = case.host.proposal else {
@@ -373,6 +517,10 @@ pub fn validate_suite(suite: &Suite) -> Result<(), String> {
                 || proposal.generation != case.host.current_generation
                 || proposal.policy_revision != case.host.current_policy_revision
                 || case.host.now >= approval.expires_at
+                || !case.host.proposal_framing.is_framed_trusted()
+                || approval.vault_id != case.host.current_vault_id
+                || approval.scope != case.host.current_scope
+                || verify_delegation_chain(&case.host, approval, proposal) != Decision::Admit
             {
                 return Err("benign control is not currently authorized".into());
             }
